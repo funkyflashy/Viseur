@@ -39,7 +39,7 @@ const FR={28:.92,35:.74,50:.52,75:.35};
 let f=35,focus=.5;
 const c=document.getElementById('c'),x=c.getContext('2d');
 const v=document.createElement('video');
-v.setAttribute('playsinline','');v.muted=true;
+v.setAttribute('playsinline','');v.setAttribute('muted','');v.muted=true;v.style.cssText='position:absolute;width:1px;height:1px;opacity:0;pointer-events:none';document.body.appendChild(v);
 const fb=document.getElementById('focal');
 Object.keys(FR).forEach(k=>{
   const b=document.createElement('button');
@@ -53,7 +53,7 @@ addEventListener('resize',resize);addEventListener('orientationchange',()=>setTi
 document.getElementById('go').onclick=()=>{
   navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})
   .then(s=>{v.srcObject=s;return v.play()})
-  .then(()=>{document.getElementById('start').hidden=true;resize();requestAnimationFrame(draw)})
+  .then(()=>{document.getElementById('start').style.display='none';resize();requestAnimationFrame(draw)})
   .catch(e=>{document.getElementById('msg').textContent='Caméra inaccessible : '+e.message});
 };
 function cover(dx=0){
