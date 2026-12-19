@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Viseur télémétrique</title>
+<meta name="claude:search" content="Viseur photo façon télémétrique (rangefinder) qui utilise la caméra arrière du téléphone. Cadres lumineux 28, 35, 50 et 75 mm, patch de mise au point jaune à double image, vignettage et bords noirs comme un viseur Leica.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--acc:#ffd24a;--fg:#f4f0e6}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{height:100%;margin:0;background:#000;color:var(--fg);font-family:-apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+canvas{flex:1;min-height:0;width:100%;display:block;background:#000}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0b0b0b;border-top:1px solid #222}
+.focal{display:flex;gap:6px}
+.focal button{background:#1b1b1b;color:var(--fg);border:1px solid #333;border-radius:8px;padding:9px 12px;font-size:15px;font-variant-numeric:tabular-nums}
+.focal button.on{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+.bar input{flex:1;min-width:0;accent-color:var(--acc)}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;text-align:center;padding:24px}
+#start button{background:var(--acc);color:#111;border:0;border-radius:12px;padding:14px 26px;font-size:18px;font-weight:600}
+#msg{color:#ff8a7a;font-size:14px;max-width:320px;min-height:1em}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar">
+  <div class="focal" id="focal"></div>
+  <input id="fs" type="range" min="0" max="1" step="0.001" value="0.5" aria-label="Mise au point">
+</div>
+<div id="start">
+  <div style="font-size:22px;font-weight:600">Viseur télémétrique</div>
+  <div style="color:#aaa;font-size:15px;max-width:300px">Autorise la caméra, puis aligne la double image jaune avec le curseur.</div>
+  <button id="go">Démarrer</button>
+  <div id="msg"></div>
+</div>
+<script>
+const FR={28:.92,35:.74,50:.52,75:.35};
+let f=35,focus=.5;
+const c=document.getElementById('c'),x=c.getContext('2d');
+const v=document.createElement('video');
+v.setAttribute('playsinline','');v.muted=true;
+const fb=document.getElementById('focal');
+Object.keys(FR).forEach(k=>{
+  const b=document.createElement('button');
+  b.textContent=k;b.className=k==f?'on':'';
+  b.onclick=()=>{f=+k;[...fb.children].forEach(e=>e.classList.toggle('on',e===b))};
+  fb.appendChild(b);
+});
+document.getElementById('fs').oninput=e=>{focus=+e.target.value};
+function resize(){const d=devicePixelRatio||1,r=c.getBoundingClientRect();c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}
+addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,200));
+document.getElementById('go').onclick=()=>{
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})
+  .then(s=>{v.srcObject=s;return v.play()})
+  .then(()=>{document.getElementById('start').hidden=true;resize();requestAnimationFrame(draw)})
+  .catch(e=>{document.getElementById('msg').textContent='Caméra inaccessible : '+e.message});
+};
+function cover(dx=0){
+  const W=c.width,H=c.height,s=Math.max(W/v.videoWidth,H/v.videoHeight),w=v.videoWidth*s,h=v.videoHeight*s;
+  x.drawImage(v,(W-w)/2+dx,(H-h)/2,w,h);
+}
+function rr(px,py,w,h,r){x.moveTo(px+r,py);x.arcTo(px+w,py,px+w,py+h,r);x.arcTo(px+w,py+h,px,py+h,r);x.arcTo(px,py+h,px,py,r);x.arcTo(px,py,px+w,py,r);x.closePath()}
+function draw(){
+  const W=c.width,H=c.height,m=Math.min(W,H);
+  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  if(v.videoWidth){
+    cover();
+    // vignettage
+    const g=x.createRadialGradient(W/2,H/2,m*.35,W/2,H/2,Math.hypot(W,H)/2);
+    g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.55)');
+    x.fillStyle=g;x.fillRect(0,0,W,H);
+    // cadre lumineux
+    const a=W>=H?1.5:2/3,base=Math.min(W*.9,H*.9*a),fw=base*FR[f]/.92,fh=fw/a,fx=(W-fw)/2,fy=(H-fh)/2;
+    x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.rect(0,0,W,H);x.rect(fx,fy,fw,fh);x.fill('evenodd');
+    const L=Math.min(fw,fh)*.12;
+    x.save();x.strokeStyle='#fff';x.lineWidth=Math.max(2,m*.004);x.shadowColor='rgba(255,255,255,.8)';x.shadowBlur=m*.01;
+    x.beginPath();
+    [[fx,fy,1,1],[fx+fw,fy,-1,1],[fx,fy+fh,1,-1],[fx+fw,fy+fh,-1,-1]].forEach(([px,py,sx,sy])=>{
+      x.moveTo(px+sx*L,py);x.lineTo(px,py);x.lineTo(px,py+sy*L);
+    });
+    x.stroke();x.restore();
+    x.fillStyle='rgba(255,255,255,.85)';x.font=Math.round(m*.03)+'px -apple-system,sans-serif';
+    x.fillText(f,fx+m*.015,fy+fh-m*.015);
+    // patch de mise au point
+    const pw=m*.2,ph=m*.14,px=(W-pw)/2,py=(H-ph)/2;
+    x.save();x.beginPath();x.rect(px,py,pw,ph);x.clip();
+    cover((focus-.5)*pw*.9);
+    x.fillStyle='rgba(255,190,50,.32)';x.fillRect(px,py,pw,ph);
+    x.globalAlpha=.55;cover();
+    x.restore();
+    x.strokeStyle='rgba(255,210,74,.9)';x.lineWidth=Math.max(1.5,m*.003);x.strokeRect(px,py,pw,ph);
+    // bords noirs du viseur
+    const mg=m*.025;
+    x.fillStyle='#000';x.beginPath();x.rect(0,0,W,H);rr(mg,mg,W-2*mg,H-2*mg,m*.05);x.fill('evenodd');
+  }
+  requestAnimationFrame(draw);
+}
+</script>
+</body>
+</html>
